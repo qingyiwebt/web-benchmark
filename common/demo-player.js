@@ -3,7 +3,6 @@
 (() => {
   if (customElements.get('demo-player')) return;
 
-  // 全局只允许一个 Demo 同时运行
   let activePlayer = null;
 
   class DemoPlayer extends HTMLElement {
@@ -21,8 +20,8 @@
           :host {
             display: block;
             margin: 1.5em 0;
-            color-scheme: dark;
             font-family: system-ui, sans-serif;
+            color-scheme: dark;
           }
 
           * {
@@ -36,7 +35,7 @@
             border: 1px solid #343945;
             border-radius: 12px;
             background: #10131a;
-            color: #fff;
+            color: white;
           }
 
           .viewport {
@@ -48,9 +47,9 @@
             background:
               radial-gradient(
                 circle at 50% 45%,
-                #283348 0%,
+                #283348,
                 #141a28 45%,
-                #090c12 100%
+                #090c12
               );
           }
 
@@ -64,8 +63,8 @@
           }
 
           .poster {
-            object-fit: cover;
             z-index: 0;
+            object-fit: cover;
           }
 
           .placeholder {
@@ -73,10 +72,9 @@
             inset: 0;
             display: grid;
             place-content: center;
-            text-align: center;
             color: #8490a5;
-            letter-spacing: .15em;
             font-size: 12px;
+            letter-spacing: .15em;
           }
 
           .overlay {
@@ -89,17 +87,16 @@
             gap: 14px;
             background: linear-gradient(
               to top,
-              rgba(0, 0, 0, .55),
-              rgba(0, 0, 0, .08)
+              #0009,
+              #0001
             );
-            transition: background .2s;
           }
 
           .overlay button {
             padding: 12px 25px;
-            border: 1px solid rgba(255,255,255,.35);
+            border: 1px solid #ffffff55;
             border-radius: 8px;
-            background: rgba(25, 30, 42, .85);
+            background: #191e2add;
             color: white;
             font-size: 14px;
             cursor: pointer;
@@ -108,7 +105,7 @@
           }
 
           .overlay button:hover:not(:disabled) {
-            background: #fff;
+            background: white;
             color: #111;
             transform: translateY(-2px);
           }
@@ -121,7 +118,7 @@
           .demo-title {
             font-size: 15px;
             font-weight: 600;
-            text-shadow: 0 2px 8px #000;
+            text-shadow: 0 2px 8px black;
           }
 
           .controls {
@@ -149,7 +146,7 @@
           }
 
           .control-button:hover {
-            background: #fff;
+            background: white;
             color: #111;
           }
 
@@ -163,38 +160,50 @@
             background: #080b12;
           }
 
-          /* 全屏状态 */
-          .shell:fullscreen,
-          :host(:fullscreen) .shell {
+          .status {
+            padding: 9px 13px;
+            border-top: 1px solid #ffffff12;
+            color: #8994a8;
+            font-size: 11px;
+          }
+
+          [hidden] {
+            display: none !important;
+          }
+
+          /* ===== Host 全屏模式 ===== */
+
+          :host(:fullscreen) {
             width: 100vw;
             height: 100vh;
+            margin: 0;
+            background: #080b12;
+          }
+
+          :host(:fullscreen) .shell {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
             border: 0;
             border-radius: 0;
           }
 
-          .shell:fullscreen .viewport,
-          :host(:fullscreen) .shell .viewport {
+          :host(:fullscreen) .viewport {
+            flex: 1;
             width: 100%;
             height: 100%;
             min-height: 0;
             aspect-ratio: auto;
           }
 
-          .shell:fullscreen iframe,
-          :host(:fullscreen) .shell iframe {
+          :host(:fullscreen) iframe {
             width: 100%;
             height: 100%;
           }
 
-          .status {
-            padding: 9px 13px;
-            font-size: 11px;
-            color: #8994a8;
-            border-top: 1px solid #ffffff12;
-          }
-
-          [hidden] {
-            display: none !important;
+          :host(:fullscreen) .status {
+            flex: none;
           }
         </style>
 
@@ -247,7 +256,6 @@
       this.$status = $('.status');
       this.$fullscreen = $('.fullscreen');
 
-      // 按钮事件
       this.$play.addEventListener('click', () => {
         this.load();
       });
@@ -260,16 +268,14 @@
         this.toggleFullscreen();
       });
 
-      // 预览图加载失败时显示默认背景
       this.$poster.addEventListener('error', () => {
         this.$poster.hidden = true;
         this.$placeholder.hidden = false;
       });
 
-      // 监听全屏变化，包括键盘 Esc 退出
+      // 监听全屏变化，包括 Esc 退出
       this._onFullscreenChange = () => {
-        this.$fullscreen.textContent =
-          this.isFullscreen() ? '退出全屏' : '全屏';
+        this.updateFullscreenButton();
       };
     }
 
@@ -280,6 +286,8 @@
         'fullscreenchange',
         this._onFullscreenChange
       );
+
+      this.updateFullscreenButton();
     }
 
     disconnectedCallback() {
@@ -296,7 +304,6 @@
 
       this.syncAttributes();
 
-      // src 发生变化时，销毁旧演示
       if (
         name === 'src' &&
         oldValue !== newValue &&
@@ -306,12 +313,10 @@
       }
     }
 
-    // 获取演示地址
     getSrc() {
       return this.getAttribute('src') || '';
     }
 
-    // 同步 HTML 属性
     syncAttributes() {
       const title =
         this.getAttribute('title') || '交互式演示';
@@ -322,11 +327,10 @@
         this.getAttribute('aspect-ratio') || '16 / 9';
 
       this.$title.textContent = title;
-
       this.$poster.alt = title;
 
-      this.$placeholder.hidden = !!poster;
       this.$poster.hidden = !poster;
+      this.$placeholder.hidden = !!poster;
 
       if (poster) {
         this.$poster.src = poster;
@@ -337,13 +341,17 @@
       this.$viewport.style.aspectRatio = ratio;
     }
 
-    // 判断当前组件是否处于全屏状态
+    // 现在全屏目标是自定义元素本身
     isFullscreen() {
-      return (
-        this.shadowRoot.fullscreenElement === this.$shell ||
-        document.fullscreenElement === this ||
-        document.fullscreenElement === this.$shell
-      );
+      return document.fullscreenElement === this;
+    }
+
+    // 同步按钮状态
+    updateFullscreenButton() {
+      if (!this.$fullscreen) return;
+
+      this.$fullscreen.textContent =
+        this.isFullscreen() ? '退出全屏' : '全屏';
     }
 
     // 加载演示
@@ -370,7 +378,7 @@
         return;
       }
 
-      // 卸载其他正在运行的 Demo
+      // 全局互斥
       if (activePlayer && activePlayer !== this) {
         activePlayer.unload();
       }
@@ -398,26 +406,20 @@
       iframe.referrerPolicy =
         'strict-origin-when-cross-origin';
 
-      // 限制 iframe 权限
       iframe.setAttribute(
         'sandbox',
         'allow-scripts allow-same-origin allow-pointer-lock'
       );
 
-      // 记录当前 iframe
       this.$iframe = iframe;
 
-      // 监听加载完成
       iframe.addEventListener('load', () => {
         if (this.$iframe !== iframe) return;
 
         this.$shell.dataset.loading = 'false';
-
-        this.$status.textContent = '演示已加载';
+        this.$status.textContent = '演示运行中';
       });
 
-      // 先设置地址，再插入 DOM
-      // 避免初始 about:blank 触发加载事件
       iframe.src = url.href;
 
       this.$viewport.appendChild(iframe);
@@ -425,7 +427,6 @@
 
     // 卸载演示
     unload() {
-      // 移除 iframe，释放浏览上下文及 GPU 资源
       if (this.$iframe) {
         this.$iframe.remove();
         this.$iframe = null;
@@ -444,7 +445,6 @@
         activePlayer = null;
       }
 
-      // 如果当前组件处于全屏，退出全屏
       if (this.isFullscreen()) {
         document.exitFullscreen().catch(() => {});
       }
@@ -454,21 +454,18 @@
     async toggleFullscreen() {
       try {
         if (this.isFullscreen()) {
-          // 退出全屏
           await document.exitFullscreen();
         } else {
-          // 进入全屏
-          if (!this.$shell.requestFullscreen) {
-            this.$status.textContent =
-              '当前浏览器不支持全屏';
-            return;
-          }
-
-          await this.$shell.requestFullscreen();
+          // 关键修改：让 host 本身进入全屏
+          await this.requestFullscreen();
         }
+
+        // 主动同步一次，不单纯依赖事件
+        this.updateFullscreenButton();
+
       } catch (error) {
         this.$status.textContent =
-          '无法切换全屏模式';
+          '无法切换全屏模式：' + error.message;
       }
     }
   }
