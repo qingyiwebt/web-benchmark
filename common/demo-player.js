@@ -1,5 +1,3 @@
-
-<script>
 (() => {
   if (customElements.get('demo-player')) return;
 
@@ -472,4 +470,3 @@
 
   customElements.define('demo-player', DemoPlayer);
 })();
-</script>
