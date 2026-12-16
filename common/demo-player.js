@@ -1,7 +1,9 @@
+
+<script>
 (() => {
   if (customElements.get('demo-player')) return;
 
-  // 全局只允许一个 Demo 处于运行状态
+  // 全局只允许一个 Demo 同时运行
   let activePlayer = null;
 
   class DemoPlayer extends HTMLElement {
@@ -31,8 +33,8 @@
             position: relative;
             overflow: hidden;
             width: 100%;
-            border-radius: 12px;
             border: 1px solid #343945;
+            border-radius: 12px;
             background: #10131a;
             color: #fff;
           }
@@ -63,6 +65,7 @@
 
           .poster {
             object-fit: cover;
+            z-index: 0;
           }
 
           .placeholder {
@@ -78,6 +81,7 @@
 
           .overlay {
             position: absolute;
+            z-index: 2;
             inset: 0;
             display: grid;
             place-content: center;
@@ -154,31 +158,30 @@
             display: none;
           }
 
-          .shell[data-active="true"][data-loading="true"]
-            .overlay {
-            background: #080b12aa;
-          }
-
           iframe {
             z-index: 1;
             background: #080b12;
           }
 
-          .shell:fullscreen {
+          /* 全屏状态 */
+          .shell:fullscreen,
+          :host(:fullscreen) .shell {
             width: 100vw;
             height: 100vh;
             border: 0;
             border-radius: 0;
           }
 
-          .shell:fullscreen .viewport {
+          .shell:fullscreen .viewport,
+          :host(:fullscreen) .shell .viewport {
             width: 100%;
             height: 100%;
             min-height: 0;
             aspect-ratio: auto;
           }
 
-          .shell:fullscreen iframe {
+          .shell:fullscreen iframe,
+          :host(:fullscreen) .shell iframe {
             width: 100%;
             height: 100%;
           }
@@ -197,13 +200,16 @@
 
         <div class="shell">
           <div class="viewport">
+
             <img class="poster" alt="" hidden>
+
             <div class="placeholder">
               INTERACTIVE DEMO
             </div>
 
             <div class="overlay">
               <div class="demo-title"></div>
+
               <button class="play-button" type="button">
                 ▶ 点击运行演示
               </button>
@@ -214,11 +220,13 @@
                       type="button">
                 全屏
               </button>
+
               <button class="control-button close"
                       type="button">
                 关闭
               </button>
             </div>
+
           </div>
 
           <div class="status" aria-live="polite">
@@ -239,19 +247,29 @@
       this.$status = $('.status');
       this.$fullscreen = $('.fullscreen');
 
-      this.$play.addEventListener('click', () => this.load());
-      $('.close').addEventListener('click', () => this.unload());
+      // 按钮事件
+      this.$play.addEventListener('click', () => {
+        this.load();
+      });
 
-      this.$fullscreen.addEventListener(
-        'click',
-        () => this.toggleFullscreen()
-      );
+      $('.close').addEventListener('click', () => {
+        this.unload();
+      });
 
+      this.$fullscreen.addEventListener('click', () => {
+        this.toggleFullscreen();
+      });
+
+      // 预览图加载失败时显示默认背景
+      this.$poster.addEventListener('error', () => {
+        this.$poster.hidden = true;
+        this.$placeholder.hidden = false;
+      });
+
+      // 监听全屏变化，包括键盘 Esc 退出
       this._onFullscreenChange = () => {
         this.$fullscreen.textContent =
-          document.fullscreenElement === this.$shell
-            ? '退出全屏'
-            : '全屏';
+          this.isFullscreen() ? '退出全屏' : '全屏';
       };
     }
 
@@ -273,45 +291,68 @@
       this.unload();
     }
 
-    attributeChangedCallback() {
+    attributeChangedCallback(name, oldValue, newValue) {
       if (!this.$shell) return;
 
       this.syncAttributes();
 
-      // src 变化时，销毁旧的演示
-      if (this.$iframe && this.$iframe.src !== this.getSrc()) {
+      // src 发生变化时，销毁旧演示
+      if (
+        name === 'src' &&
+        oldValue !== newValue &&
+        this.$iframe
+      ) {
         this.unload();
       }
     }
 
+    // 获取演示地址
     getSrc() {
       return this.getAttribute('src') || '';
     }
 
+    // 同步 HTML 属性
     syncAttributes() {
       const title =
         this.getAttribute('title') || '交互式演示';
 
       const poster = this.getAttribute('poster');
+
       const ratio =
         this.getAttribute('aspect-ratio') || '16 / 9';
 
       this.$title.textContent = title;
-      this.$poster.hidden = !poster;
+
+      this.$poster.alt = title;
+
       this.$placeholder.hidden = !!poster;
+      this.$poster.hidden = !poster;
 
       if (poster) {
         this.$poster.src = poster;
+      } else {
+        this.$poster.removeAttribute('src');
       }
 
       this.$viewport.style.aspectRatio = ratio;
     }
 
+    // 判断当前组件是否处于全屏状态
+    isFullscreen() {
+      return (
+        this.shadowRoot.fullscreenElement === this.$shell ||
+        document.fullscreenElement === this ||
+        document.fullscreenElement === this.$shell
+      );
+    }
+
+    // 加载演示
     load() {
       const src = this.getSrc();
 
       if (!src) {
-        this.$status.textContent = '错误：未指定演示地址';
+        this.$status.textContent =
+          '错误：未指定演示地址';
         return;
       }
 
@@ -324,11 +365,12 @@
           throw new Error('Unsupported protocol');
         }
       } catch {
-        this.$status.textContent = '错误：无效的演示地址';
+        this.$status.textContent =
+          '错误：无效的演示地址';
         return;
       }
 
-      // 卸载之前正在运行的 Demo
+      // 卸载其他正在运行的 Demo
       if (activePlayer && activePlayer !== this) {
         activePlayer.unload();
       }
@@ -340,6 +382,7 @@
 
       this.$play.disabled = true;
       this.$play.textContent = '正在加载…';
+
       this.$status.textContent = '正在加载演示…';
 
       const iframe = document.createElement('iframe');
@@ -352,30 +395,37 @@
       iframe.allow =
         'fullscreen; autoplay; xr-spatial-tracking';
 
-      iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+      iframe.referrerPolicy =
+        'strict-origin-when-cross-origin';
 
-      // 限制 iframe 的能力
+      // 限制 iframe 权限
       iframe.setAttribute(
         'sandbox',
         'allow-scripts allow-same-origin allow-pointer-lock'
       );
 
+      // 记录当前 iframe
+      this.$iframe = iframe;
+
+      // 监听加载完成
       iframe.addEventListener('load', () => {
         if (this.$iframe !== iframe) return;
 
         this.$shell.dataset.loading = 'false';
-        this.$status.textContent = '演示运行中';
-      }, { once: true });
 
-      this.$iframe = iframe;
+        this.$status.textContent = '演示已加载';
+      });
+
+      // 先设置地址，再插入 DOM
+      // 避免初始 about:blank 触发加载事件
+      iframe.src = url.href;
 
       this.$viewport.appendChild(iframe);
-
-      // 只有用户点击后才真正发起请求
-      iframe.src = url.href;
     }
 
+    // 卸载演示
     unload() {
+      // 移除 iframe，释放浏览上下文及 GPU 资源
       if (this.$iframe) {
         this.$iframe.remove();
         this.$iframe = null;
@@ -394,26 +444,35 @@
         activePlayer = null;
       }
 
-      // 如果关闭时处于全屏，退出全屏
-      if (document.fullscreenElement === this.$shell) {
+      // 如果当前组件处于全屏，退出全屏
+      if (this.isFullscreen()) {
         document.exitFullscreen().catch(() => {});
       }
     }
 
+    // 全屏切换
     async toggleFullscreen() {
       try {
-        if (document.fullscreenElement === this.$shell) {
+        if (this.isFullscreen()) {
+          // 退出全屏
           await document.exitFullscreen();
-        } else if (this.$shell.requestFullscreen) {
-          await this.$shell.requestFullscreen();
         } else {
-          this.$status.textContent = '当前浏览器不支持全屏';
+          // 进入全屏
+          if (!this.$shell.requestFullscreen) {
+            this.$status.textContent =
+              '当前浏览器不支持全屏';
+            return;
+          }
+
+          await this.$shell.requestFullscreen();
         }
-      } catch {
-        this.$status.textContent = '无法进入全屏模式';
+      } catch (error) {
+        this.$status.textContent =
+          '无法切换全屏模式';
       }
     }
   }
 
   customElements.define('demo-player', DemoPlayer);
 })();
+</script>
